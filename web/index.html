@@ -1,0 +1,99 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>AUTOMATED USD & SERVER ANALYTICS</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script><style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,sans-serif}
+body{background:radial-gradient(circle at top left,#1e1b4b,#090d16 55%);color:#f8fafc;min-height:100vh;padding:1.5rem}
+.wrap{max-width:1150px;margin:0 auto}
+.glass{background:rgba(30,41,59,.6);border:1px solid rgba(148,163,184,.18);border-radius:14px;padding:1.25rem;margin-bottom:1.25rem}
+.hero{text-align:center;padding:1.75rem 1.25rem}
+.hero h1{font-size:1.75rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;background:linear-gradient(90deg,#fff,#93c5fd);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin:.4rem 0}
+.badges{display:flex;justify-content:center;align-items:center;gap:.65rem;flex-wrap:wrap;margin:.6rem 0 1rem}
+.pill{display:inline-flex;align-items:center;gap:6px;background:rgba(16,185,129,.18);color:#34d399;border:1px solid rgba(16,185,129,.3);padding:4px 12px;border-radius:99px;font-size:.75rem;font-weight:700}
+.cron-pill{display:inline-flex;align-items:center;gap:6px;background:rgba(56,189,248,.16);color:#38bdf8;border:1px solid rgba(56,189,248,.35);padding:4px 14px;border-radius:99px;font-size:.78rem;font-weight:700}
+.dot{width:8px;height:8px;background:#34d399;border-radius:50%;box-shadow:0 0 8px #34d399}
+.conv{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;background:rgba(37,99,235,.22);border-color:rgba(96,165,250,.35)}
+.sub{color:#94a3b8;font-size:.82rem}
+.btn{background:linear-gradient(135deg,#3b82f6,#6366f1);color:#fff;border:none;padding:.55rem 1.25rem;border-radius:9px;font-weight:600;cursor:pointer}
+.g4{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem}
+.kpi{border-left:4px solid #38bdf8}
+.lbl{font-size:.7rem;text-transform:uppercase;color:#94a3b8;font-weight:700}
+.val{font-size:1.55rem;font-weight:800;margin:.3rem 0;color:#fff}
+input,select{background:#0f172a;color:#fff;border:1px solid #475569;padding:.5rem .8rem;border-radius:8px;font-size:.9rem}
+.cbox{height:210px;position:relative;margin:.8rem 0}
+.st{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;background:rgba(15,23,42,.7);padding:.75rem;border-radius:9px;font-size:.78rem}
+.st span{color:#94a3b8;font-size:.68rem;display:block}
+table{width:100%;border-collapse:collapse;font-size:.85rem;margin-top:.5rem}
+th,td{text-align:left;padding:.65rem;border-bottom:1px solid rgba(148,163,184,.12)}
+th{color:#94a3b8;font-size:.7rem;text-transform:uppercase}
+.ok{background:rgba(16,185,129,.2);color:#34d399;padding:2px 8px;border-radius:5px;font-weight:700}
+.err{background:rgba(244,63,94,.2);color:#fb7185;padding:2px 8px;border-radius:5px;font-weight:700}
+</style></head><body><div class="wrap">
+<div class="glass hero">
+  <h1>AUTOMATED USD &amp; SERVER ANALYTICS</h1>
+  <div class="badges">
+    <span class="pill"><span class="dot"></span> LIVE PIPELINE</span>
+    <span class="cron-pill" id="cron-info">Memuat jadwal otomasi...</span>
+  </div>
+  <div class="sub" id="upd" style="margin-bottom:.85rem">Menyinkronkan data...</div>
+  <button class="btn" onclick="loadAll()">Refresh Data</button>
+</div>
+<div class="g4">
+  <div class="glass kpi"><div class="lbl">Kurs USD ke IDR</div><div class="val" id="k-idr">-</div><div class="sub" id="k-dt">-</div></div>
+  <div class="glass kpi"><div class="lbl">Valuta Terkuat / Terbesar</div><div class="val" id="k-min">-</div><div class="sub" id="k-max">-</div></div>
+  <div class="glass kpi"><div class="lbl">Total Request Server</div><div class="val" id="k-req">-</div><div class="sub" id="k-ip">-</div></div>
+  <div class="glass kpi"><div class="lbl">Rasio Sukses (HTTP 200)</div><div class="val" id="k-ok">-</div><div class="sub" id="k-err">-</div></div>
+</div>
+<div class="glass conv">
+  <div><b>Kalkulator Konversi USD</b><div class="sub">Simulasi kurs terbaru dari CSV</div></div>
+  <div><input type="number" id="amt" value="10" style="width:90px" oninput="calc()"> <b>USD =</b> <select id="cur" onchange="calc()"></select> <b id="res" style="color:#38bdf8;font-size:1.15rem;margin-left:6px">-</b></div>
+</div>
+<div class="g2">
+  <div class="glass"><b>Komparasi Kurs (Skala Logaritmik)</b><div class="cbox"><canvas id="cUsd"></canvas></div><div class="st" id="s-usd"></div></div>
+  <div class="glass"><b>Distribusi Status HTTP Server</b><div class="cbox"><canvas id="cLog"></canvas></div><div class="st" id="s-log"></div></div>
+</div>
+<div class="g2">
+  <div class="glass"><b>Tabel Kurs USD</b><div id="t-usd"></div></div>
+  <div class="glass"><b>Tabel Log Akses IP</b><div id="t-log"></div></div>
+</div></div>
+<script>
+var rates={},uChart,lChart;
+function fmt(n,d){return new Intl.NumberFormat('id-ID',{maximumFractionDigits:d||2}).format(n);}
+function calc(){var a=parseFloat(document.getElementById('amt').value)||0,c=document.getElementById('cur').value;document.getElementById('res').textContent=fmt(a*(rates[c]||0),(c==='IDR'||c==='JPY')?2:4)+' '+c;}
+async function loadCron(){
+  try{var r=await fetch('/pipeline-output/cron_schedule.txt?t='+Date.now());if(r.ok)document.getElementById('cron-info').textContent=(await r.text()).trim();}catch(e){}
+}
+async function loadUSD(){
+  var r=await fetch('/pipeline-output/latest_usd_rates.csv?t='+Date.now());
+  var rows=(await r.text()).trim().split('\n').map(function(l){return l.split(',').map(function(x){return x.trim();});}).filter(function(x){return x[0]!=='date'&&!isNaN(parseFloat(x[3]));});
+  var h='<table><tr><th>Tanggal</th><th>Base</th><th>Target</th><th>Kurs</th></tr>',lbl=[],val=[];rates={};
+  rows.forEach(function(x){var v=parseFloat(x[3]);lbl.push(x[2]);val.push(v);rates[x[2]]=v;h+='<tr><td>'+x[0]+'</td><td>'+x[1]+'</td><td><b>'+x[2]+'</b></td><td>'+fmt(v,4)+'</td></tr>';});
+  document.getElementById('t-usd').innerHTML=h+'</table>';
+  var sel=document.getElementById('cur');sel.innerHTML=lbl.map(function(l){return '<option value="'+l+'">'+l+'</option>';}).join('');
+  if(rates.IDR)sel.value='IDR';calc();
+  var s=val.slice().sort(function(a,b){return a-b;}),mid=Math.floor(s.length/2),med=s.length%2?s[mid]:(s[mid-1]+s[mid])/2,min=s[0],max=s[s.length-1],mean=val.reduce(function(a,b){return a+b;},0)/val.length;
+  document.getElementById('k-idr').textContent=rates.IDR?'Rp '+fmt(rates.IDR,2):fmt(max,2);
+  document.getElementById('k-dt').textContent='Update: '+rows[0][0];
+  document.getElementById('k-min').textContent='1 USD = '+fmt(min,4)+' '+lbl[val.indexOf(min)];
+  document.getElementById('k-max').textContent='Terbesar: '+fmt(max,2)+' '+lbl[val.indexOf(max)];
+  document.getElementById('s-usd').innerHTML='<div><span>Mean</span><b>'+fmt(mean,2)+'</b></div><div><span>Median</span><b>'+fmt(med,2)+'</b></div><div><span>Min</span><b>'+fmt(min,4)+'</b></div><div><span>Max</span><b>'+fmt(max,2)+'</b></div>';
+  if(uChart)uChart.destroy();
+  uChart=new Chart(document.getElementById('cUsd'),{type:'bar',data:{labels:lbl,datasets:[{data:val,backgroundColor:['#38bdf8','#818cf8','#34d399','#fbbf24'],borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{type:'logarithmic',ticks:{color:'#94a3b8'}},x:{ticks:{color:'#e2e8f0'}}}}});
+}
+async function loadLog(){
+  var r=await fetch('/pipeline-output/latest_access_summary.csv?t='+Date.now());
+  var rows=(await r.text()).trim().split('\n').map(function(l){return l.split(',').map(function(x){return x.trim();});}).filter(function(x){return x[0]!=='ip_address'&&!isNaN(parseInt(x[2]));});
+  var h='<table><tr><th>IP Address</th><th>Status</th><th>Request</th></tr>',tot=0,ok=0,st={},ips={};
+  rows.forEach(function(x){var c=parseInt(x[2]);tot+=c;if(x[1]==='200')ok+=c;st[x[1]]=(st[x[1]]||0)+c;ips[x[0]]=(ips[x[0]]||0)+c;h+='<tr><td><code>'+x[0]+'</code></td><td><span class="'+(x[1]==='200'?'ok':'err')+'">HTTP '+x[1]+'</span></td><td><b>'+c+'</b></td></tr>';});
+  document.getElementById('t-log').innerHTML=h+'</table>';
+  var uIP=Object.keys(ips),top=uIP.reduce(function(a,b){return ips[a]>ips[b]?a:b;});
+  document.getElementById('k-req').textContent=tot+' Request';
+  document.getElementById('k-ip').textContent='Dari '+uIP.length+' IP unik';
+  document.getElementById('k-ok').textContent=((ok/tot)*100).toFixed(1)+'%';
+  document.getElementById('k-err').textContent=ok+' sukses | '+(tot-ok)+' error';
+  document.getElementById('s-log').innerHTML='<div><span>Mean/IP</span><b>'+fmt(tot/uIP.length,1)+'</b></div><div><span>IP Unik</span><b>'+uIP.length+' IP</b></div><div><span>IP Teraktif</span><b>'+top+'</b></div><div><span>HTTP 200</span><b>'+ok+' Hit</b></div>';
+  if(lChart)lChart.destroy();
+  lChart=new Chart(document.getElementById('cLog'),{type:'doughnut',data:{labels:Object.keys(st).map(function(s){return 'HTTP '+s;}),datasets:[{data:Object.values(st),backgroundColor:['#10b981','#f43f5e','#f59e0b'],borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{position:'right',labels:{color:'#e2e8f0'}}}}});
+}
+async function loadAll(){await Promise.all([loadCron(),loadUSD(),loadLog()]);document.getElementById('upd').textContent='Sinkronisasi terakhir: '+new Date().toLocaleTimeString('id-ID')+' WIB';}
+loadAll();setInterval(loadCron,5000);setInterval(loadAll,60000);
+</script></body></html>
