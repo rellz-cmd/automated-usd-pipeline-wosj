@@ -1,0 +1,29 @@
+name: DevOps CI - Script Validation
+
+on:
+  push:
+    branches: [ "main", "dev" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  validate-scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify folder structure
+        run: |
+          test -d scripts
+          ls -la scripts/
+
+      - name: Validate Bash syntax
+        run: |
+          chmod +x scripts/*.sh
+          for f in scripts/*.sh; do
+            echo "Checking syntax: $f"
+            bash -n "$f"
+          done
+
+
